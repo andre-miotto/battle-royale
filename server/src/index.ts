@@ -22,6 +22,6 @@ const gameServer = new Server({
 // filterBy(["code"]): quem usa o mesmo código cai na mesma sala.
 gameServer.define(ROOM_NAME, BattleRoom).filterBy(["code"]);
 
-gameServer.listen(port).then(() => {
+gameServer.listen(port, "0.0.0.0").then(() => {
   console.log(`Servidor do jogo ouvindo na porta ${port}`);
 });
