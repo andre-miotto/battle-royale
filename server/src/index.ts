@@ -7,11 +7,18 @@ import { BattleRoom } from "./BattleRoom";
 const port = Number(process.env.PORT ?? 2567);
 
 const httpServer = createServer((req, res) => {
-  // Endpoint simples para health check do host (Fly/Railway/etc).
-  if (req.url === "/health") {
-    // CORS aberto: o cliente (outro domínio) consulta /health para saber se o servidor já acordou.
+  const path = (req.url ?? "/").split("?")[0];
+  if (path === "/health" || path === "/") {
+    // Health check do host (Render/Fly/etc.) e do cliente ("o servidor já acordou?").
+    // CORS aberto: o cliente roda em outro domínio e precisa ler a resposta.
     res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*", "cache-control": "no-store" });
     res.end("ok");
+  } else if (!path.startsWith("/matchmake")) {
+    // Toda rota desconhecida PRECISA responder, senão a conexão fica pendurada
+    // (scanners de porta do host tratam isso como "porta HTTP não aberta").
+    // /matchmake/* é respondido pelo Colyseus.
+    res.writeHead(404, { "content-type": "text/plain" });
+    res.end("not found");
   }
 });
 
