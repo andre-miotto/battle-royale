@@ -152,6 +152,8 @@ form.addEventListener("submit", async (e) => {
 });
 
 function startGame(room: Room<GameState>, code: string) {
+  // só no modo dev: deixa os testes automáticos enviarem mensagens de teste (nunca vai para o build de produção)
+  if (import.meta.env.DEV) (window as unknown as { __room: Room<GameState> }).__room = room;
   loginEl.classList.add("hidden");
   hud.show(code);
 
@@ -165,7 +167,16 @@ function startGame(room: Room<GameState>, code: string) {
     onAlive: (alive) => hud.setAlive(alive),
     onFrame: (me) => hud.frame(me),
     onScoreboard: (show) => hud.showBoard(show),
+    onReload: (p) => hud.setReload(p),
+    onReticle: (g, s) => hud.setReticle(g, s),
+    onHitmarker: (head, kill) => hud.hitmarker(head, kill),
+    onKillfeed: (e) => hud.killfeed(e),
+    onDamageDir: (a) => hud.damageDir(a),
+    onMute: (m) => hud.setMuted(m),
+    onKills: (n) => hud.setKills(n),
   });
+
+  if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
 
   room.onLeave((codeNum) => {
     game?.dispose();

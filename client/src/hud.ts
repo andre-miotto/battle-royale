@@ -5,7 +5,7 @@ import "@fontsource/barlow-condensed/800-italic.css";
 import "./hud.css";
 import { INVENTORY_SLOTS, InvState, MAP, MAP_HALF, MAX_HEALTH, MAX_SHIELD, RESPAWN_SECONDS, Rarity, WEAPONS } from "@br/shared";
 import { weaponIcon } from "./icons";
-import type { RosterEntry } from "./game";
+import type { KillEvent, RosterEntry } from "./game";
 
 const RARITY_LABEL: Record<Rarity, string> = {
   common: "Comum",
@@ -20,8 +20,9 @@ const TEMPLATE = `
 <div class="corner tl">
   <div class="chip"><b id="h-room">SALA</b></div>
   <div class="chip"><span>PING</span><b id="h-ping">—</b></div>
+  <div class="chip hidden" id="h-mute"><b>MUDO</b></div>
 </div>
-<div class="hints" id="h-hints">WASD mover · SHIFT correr · ESPAÇO pular · 1–5 ou RODA trocar arma · V câmera · TAB jogadores · K levar dano (teste)</div>
+<div class="hints" id="h-hints">WASD mover · SHIFT correr · ESPAÇO pular · CLIQUE atirar · R recarregar · 1–5 ou RODA trocar arma · V câmera · M som · TAB jogadores</div>
 
 <div class="compass"><canvas id="h-compass"></canvas></div>
 
@@ -32,10 +33,18 @@ const TEMPLATE = `
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg>
       <b id="h-alive">1</b>
     </div>
+    <div class="pill" title="Seus abates">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-10 10c0 3 1.4 5.2 3.5 6.6V22h3v-2h1v2h3v-2h1v2h3v-3.4C20.6 17.2 22 15 22 12A10 10 0 0 0 12 2zM8.5 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm7 0a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
+      <b id="h-kills">0</b>
+    </div>
   </div>
+  <ul class="feed" id="h-feed"></ul>
 </div>
 
-<div class="cross hidden" id="h-cross"><i></i><i></i><i></i><i></i><u></u></div>
+<div class="scope" id="h-scope"><div class="lens"></div><i class="h1"></i><i class="h2"></i><i class="v1"></i><i class="v2"></i><b></b></div>
+<div class="cross hidden" id="h-cross"><i></i><i></i><i></i><i></i><div class="hm" id="h-hm"><s></s><s></s><s></s><s></s></div></div>
+<div class="rld hidden" id="h-rld"><div id="h-rld-f"></div><span>RECARREGANDO</span></div>
+<div class="dmg" id="h-dmg"></div>
 
 <div class="vitals" id="h-vitals">
   <div class="row">
@@ -148,6 +157,25 @@ export class Hud {
     el.dataset.q = ms < 90 ? "good" : ms < 180 ? "mid" : "bad";
   }
 
+  private lastGap = -1;
+  private lastScope = -1;
+  /** retículo dinâmico: `gap` em px entre o centro e as hastes; `scoped` 0..1 liga a luneta */
+  setReticle(gap: number, scoped: number) {
+    const g = Math.round(gap * 2) / 2;
+    if (g !== this.lastGap) {
+      this.lastGap = g;
+      this.$("h-cross").style.setProperty("--g", `${g}px`);
+    }
+    const s = Math.round(scoped * 20) / 20;
+    if (s !== this.lastScope) {
+      this.lastScope = s;
+      const sc = this.$("h-scope");
+      sc.style.opacity = String(s > 0.6 ? Math.min(1, (s - 0.6) / 0.3) : 0);
+      document.body.classList.toggle("scoped", s > 0.6);
+      this.$("h-cross").style.opacity = s > 0.1 ? "0" : "1";
+    }
+  }
+
   setLocked(locked: boolean) {
     this.locked = locked;
     this.$("h-click").classList.toggle("hidden", locked || !this.alive);
@@ -199,6 +227,7 @@ export class Hud {
     const dead = this.$("h-dead");
     dead.classList.toggle("hidden", alive);
     this.setLocked(this.locked);
+    if (!alive) this.$("h-rld").classList.add("hidden");
     clearInterval(this.deadTimer);
     if (!alive) {
       const end = performance.now() + RESPAWN_SECONDS * 1000;
@@ -241,20 +270,77 @@ export class Hud {
     }
   }
 
+  // ---------------------------------------------------------------- combate
+  setReload(p: number) {
+    const box = this.$("h-rld");
+    box.classList.toggle("hidden", p < 0 || !this.alive);
+    if (p >= 0) this.$("h-rld-f").style.width = `${Math.round(Math.min(1, p) * 100)}%`;
+  }
+
+  /** "X" ao redor da mira: branco no corpo, amarelo na cabeça, vermelho ao abater */
+  hitmarker(head: boolean, kill: boolean) {
+    const el = this.$("h-hm");
+    el.dataset.k = kill ? "kill" : head ? "head" : "body";
+    el.classList.remove("on");
+    void el.offsetWidth;
+    el.classList.add("on");
+  }
+
+  setKills(n: number) {
+    this.$("h-kills").textContent = String(n);
+  }
+
+  setMuted(m: boolean) {
+    this.$("h-mute").classList.toggle("hidden", !m);
+  }
+
+  killfeed(e: KillEvent) {
+    const feed = this.$("h-feed");
+    const li = document.createElement("li");
+    if (e.byMe) li.className = "mine";
+    else if (e.meDied) li.className = "died";
+    const k = document.createElement("span");
+    k.textContent = e.killer ?? "—";
+    const ico = document.createElement("i");
+    const def = e.weapon ? WEAPONS[e.weapon] : undefined;
+    ico.innerHTML = def ? weaponIcon(def.kind) : "";
+    if (e.head) ico.classList.add("head");
+    const v = document.createElement("span");
+    v.textContent = e.victim;
+    li.append(k, ico, v);
+    feed.prepend(li);
+    while (feed.children.length > 5) feed.lastElementChild!.remove();
+    window.setTimeout(() => li.classList.add("out"), 5200);
+    window.setTimeout(() => li.remove(), 5800);
+  }
+
+  /** Seta vermelha na direção de quem atirou em você. `angle`: 0 = à frente, +π/2 = à direita. */
+  damageDir(angle: number) {
+    const host = this.$("h-dmg");
+    const el = document.createElement("i");
+    el.style.transform = `rotate(${angle}rad)`;
+    host.append(el);
+    window.setTimeout(() => el.remove(), 1500);
+    while (host.children.length > 6) host.firstElementChild!.remove();
+  }
+
   // ----------------------------------------------------------------- roster
   setRoster(list: RosterEntry[]) {
     this.roster = list;
     this.$("h-alive").textContent = String(list.filter((p) => p.alive).length);
     const ul = this.$("h-list");
+    const sorted = [...list].sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name));
     ul.replaceChildren(
-      ...list.map((p) => {
+      ...sorted.map((p) => {
         const li = document.createElement("li");
         if (!p.alive) li.className = "out";
         const dot = document.createElement("i");
         dot.style.background = `hsl(${p.hue} 70% 52%)`;
         const name = document.createElement("span");
         name.textContent = p.me ? `${p.name} (você)` : p.name;
-        li.append(dot, name);
+        const kills = document.createElement("b");
+        kills.textContent = String(p.kills);
+        li.append(dot, name, kills);
         return li;
       }),
     );

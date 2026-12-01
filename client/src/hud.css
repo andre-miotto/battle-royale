@@ -80,16 +80,10 @@
 
 /* ---------------------------------------------------------------------- mira */
 .cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-.cross i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
-.cross i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: -17px; }
-.cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: 8px; }
-.cross i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: -17px; }
-.cross i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: 8px; }
-.cross u { position: absolute; width: 3px; height: 3px; left: -1.5px; top: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
 
 /* ------------------------------------------------------------- vida e escudo */
 .vitals {
-  position: absolute; left: 50%; bottom: 112px; width: 430px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 30px; width: 430px; transform: translateX(-50%);
   display: flex; flex-direction: column; gap: 6px;
 }
 .vitals .row { display: flex; align-items: center; gap: 12px; }
@@ -125,8 +119,8 @@
 }
 
 /* ------------------------------------------------------------------- hotbar */
-.hotbar { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 9px; }
-.slot { --c: var(--c-common); position: relative; width: 78px; height: 78px; transition: transform .1s ease-out; }
+.hotbar { position: absolute; right: 26px; bottom: 20px; display: flex; gap: 7px; }
+.slot { --c: var(--c-common); position: relative; width: 66px; height: 66px; transition: transform .1s ease-out; }
 .slot[data-r="common"] { --c: var(--c-common); }
 .slot[data-r="uncommon"] { --c: var(--c-uncommon); }
 .slot[data-r="rare"] { --c: var(--c-rare); }
@@ -159,7 +153,7 @@
 }
 
 /* -------------------------------------------------------------------- munição */
-.ammo { --c: var(--c-common); position: absolute; right: 30px; bottom: 22px; text-align: right; }
+.ammo { --c: var(--c-common); position: absolute; right: 30px; bottom: 112px; text-align: right; }
 .ammo[data-r="uncommon"] { --c: var(--c-uncommon); }
 .ammo[data-r="rare"] { --c: var(--c-rare); }
 .ammo[data-r="epic"] { --c: var(--c-epic); }
@@ -221,3 +215,68 @@
   .ammo .nums b { font-size: 56px; }
   .dead-t { font-size: 72px; }
 }
+
+/* ------------------------------------------------------------ combate */
+.hm { position: absolute; left: 0; top: 0; opacity: 0; --hm: #fff; }
+.hm s { position: absolute; width: 11px; height: 3px; background: var(--hm); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); left: -5px; top: -1px; }
+.hm s:nth-child(1) { transform: translate(-13px, -13px) rotate(45deg); }
+.hm s:nth-child(2) { transform: translate(13px, -13px) rotate(-45deg); }
+.hm s:nth-child(3) { transform: translate(-13px, 13px) rotate(-45deg); }
+.hm s:nth-child(4) { transform: translate(13px, 13px) rotate(45deg); }
+.hm[data-k="head"] { --hm: #ffd23f; }
+.hm[data-k="kill"] { --hm: #ff3b30; }
+.hm.on { animation: hm .32s ease-out; }
+.hm[data-k="kill"].on { animation: hmk .55s ease-out; }
+@keyframes hm { 0% { opacity: 1; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.15); } }
+@keyframes hmk { 0% { opacity: 1; transform: scale(.6); } 35% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(1.5); } }
+
+.rld { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); width: 150px; text-align: center; }
+.rld > div { height: 6px; background: #fff; width: 0; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); transition: width .06s linear; }
+.rld span { display: block; margin-top: 6px; font-size: 16px; letter-spacing: .14em; text-shadow: 1px 1px 0 #000; font-style: italic; }
+
+.dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.dmg i {
+  position: absolute; left: -90px; top: -150px; width: 180px; height: 300px; opacity: 0;
+  animation: dmgdir 1.4s ease-out forwards;
+}
+.dmg i::before {
+  content: ""; position: absolute; left: 50%; top: 0; width: 70px; height: 26px; margin-left: -35px;
+  background: linear-gradient(180deg, rgba(255, 40, 30, .95), rgba(255, 40, 30, 0));
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%);
+}
+@keyframes dmgdir { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }
+
+.feed { list-style: none; margin: 0; padding: 0; width: 280px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.feed li {
+  display: flex; align-items: center; gap: 8px; background: rgba(10, 15, 24, .72); padding: 2px 12px 2px 14px;
+  transform: skewX(-12deg); font-size: 19px; letter-spacing: .03em; transition: opacity .5s; animation: feedin .18s ease-out;
+}
+.feed li > * { transform: skewX(12deg); }
+.feed li.mine { background: rgba(255, 255, 255, .92); color: var(--ink); }
+.feed li.died { background: rgba(190, 25, 20, .85); }
+.feed li.out { opacity: 0; }
+.feed li i { width: 34px; height: 14px; display: block; }
+.feed li i svg { width: 100%; height: 100%; fill: currentColor; }
+.feed li i.head svg { fill: #ffd23f; }
+.feed li.mine i.head svg { fill: #e08b00; }
+@keyframes feedin { from { opacity: 0; margin-right: -30px; } to { opacity: 1; margin-right: 0; } }
+.board li b { margin-left: auto; font-style: italic; font-size: 24px; }
+
+/* retículo: cruz branca fina; --g = abertura dinâmica */
+.cross { --g: 8px; }
+.cross i { position: absolute; background: #fff; box-shadow: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .75)); }
+.cross i:nth-child(1) { width: 1.5px; height: 6px; left: -.75px; top: calc(-1 * var(--g) - 6px); }
+.cross i:nth-child(2) { width: 1.5px; height: 6px; left: -.75px; top: var(--g); }
+.cross i:nth-child(3) { width: 6px; height: 1.5px; top: -.75px; left: calc(-1 * var(--g) - 6px); }
+.cross i:nth-child(4) { width: 6px; height: 1.5px; top: -.75px; left: var(--g); }
+/* luneta do sniper */
+.scope { position: absolute; inset: 0; pointer-events: none; opacity: 0; --r: 40vmin; }
+.scope .lens { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0, rgba(0,0,0,0) calc(var(--r) - 5vmin), rgba(0,0,0,.28) calc(var(--r) - 1vmin), #05060a calc(var(--r) + .2vmin)); }
+.scope .lens::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 .5vmin #1a1d24, inset 0 0 0 .25vmin rgba(255,255,255,.08); }
+.scope i, .scope b { position: absolute; background: #ff3a2e; opacity: .92; }
+.scope .h1 { height: 1px; top: 50%; left: calc(50% - var(--r) + 1vmin); width: calc(var(--r) - 1vmin - 14px); }
+.scope .h2 { height: 1px; top: 50%; left: calc(50% + 14px); width: calc(var(--r) - 1vmin - 14px); }
+.scope .v1 { width: 1px; left: 50%; top: calc(50% - var(--r) + 1vmin); height: calc(var(--r) - 1vmin - 14px); }
+.scope .v2 { width: 1px; left: 50%; top: calc(50% + 14px); height: calc(var(--r) - 1vmin - 14px); }
+.scope b { width: 3px; height: 3px; left: calc(50% - 1.5px); top: calc(50% - 1.5px); border-radius: 50%; }
+.scoped .hotbar, .scoped .vitals, .scoped .ammo { opacity: .35; transition: opacity .15s; }

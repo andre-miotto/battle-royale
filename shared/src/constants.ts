@@ -23,5 +23,10 @@ export const MAX_SHIELD = 100;
 export const RESPAWN_SECONDS = 3;
 export const INVENTORY_SLOTS = 5;
 
+/** Atraso com que cada cliente desenha os OUTROS jogadores (interpolação). Entra na compensação de lag do tiro. */
+export const INTERP_DELAY_MS = 100;
+/** Altura dos olhos acima dos pés. */
+export const EYE_HEIGHT = 1.5;
+
 export const NAME_MIN = 2;
 export const NAME_MAX = 16;

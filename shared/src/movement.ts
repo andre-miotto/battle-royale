@@ -1,4 +1,4 @@
-import { GRAVITY, JUMP_SPEED, MAP_HALF, PLAYER_RADIUS, SPRINT_SPEED, WALK_SPEED } from "./constants";
+import { GRAVITY, INVENTORY_SLOTS, JUMP_SPEED, MAP_HALF, PLAYER_RADIUS, SPRINT_SPEED, WALK_SPEED } from "./constants";
 import { MAP, nearbyBoxes } from "./map";
 
 /** Estado físico mínimo de um jogador (posição dos pés). */
@@ -19,8 +19,20 @@ export interface PlayerInput {
   right: number;
   /** radianos; 0 = olhando para -Z */
   yaw: number;
+  /** radianos; > 0 = olhando para cima */
+  pitch: number;
   jump: boolean;
   sprint: boolean;
+  /** gatilho apertado neste tick */
+  fire: boolean;
+  /** pedido de recarga (um input só, na hora em que a tecla é apertada) */
+  reload: boolean;
+  /** slot de arma desejado (0..4) ou -1 para manter o atual */
+  slot: number;
+  /** câmera em 1ª pessoa (o servidor precisa saber para calcular a mira) */
+  fp: boolean;
+  /** botão de mira (ADS) apertado: reduz a dispersão do disparo */
+  ads: boolean;
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -42,8 +54,14 @@ export function sanitizeInput(raw: unknown): PlayerInput | null {
     fwd: clamp(fwd, -1, 1),
     right: clamp(right, -1, 1),
     yaw,
+    pitch: typeof r.pitch === "number" && Number.isFinite(r.pitch) ? clamp(r.pitch, -1.5, 1.5) : 0,
     jump: r.jump === true,
     sprint: r.sprint === true,
+    fire: r.fire === true,
+    reload: r.reload === true,
+    slot: typeof r.slot === "number" && Number.isInteger(r.slot) && r.slot >= 0 && r.slot < INVENTORY_SLOTS ? r.slot : -1,
+    fp: r.fp === true,
+    ads: r.ads === true,
   };
 }
 
