@@ -6,13 +6,22 @@ export const TICK_DT = 1 / TICK_RATE;
 
 export const MAX_PLAYERS = 20;
 
-/** Mapa quadrado e plano: vai de -MAP_HALF a +MAP_HALF em X e Z. */
-export const MAP_HALF = 60;
+/** Mapa quadrado: vai de -MAP_HALF a +MAP_HALF em X e Z. Norte = -Z. */
+export const MAP_HALF = 80;
 
 export const WALK_SPEED = 5;
 export const SPRINT_SPEED = 8.5;
 export const JUMP_SPEED = 7;
 export const GRAVITY = 20;
+
+/** Corpo do jogador: cilindro de raio PLAYER_RADIUS, pés em (x, y, z). */
+export const PLAYER_RADIUS = 0.4;
+export const PLAYER_HEIGHT = 1.8;
+
+export const MAX_HEALTH = 100;
+export const MAX_SHIELD = 100;
+export const RESPAWN_SECONDS = 3;
+export const INVENTORY_SLOTS = 5;
 
 export const NAME_MIN = 2;
 export const NAME_MAX = 16;

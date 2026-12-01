@@ -1,6 +1,7 @@
 import { Client, Room } from "colyseus.js";
 import { GameState, NAME_MAX, NAME_MIN, ROOM_NAME } from "@br/shared";
 import { Game } from "./game";
+import { Hud } from "./hud";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -14,12 +15,7 @@ const serverEl = $<HTMLInputElement>("server");
 const advEl = $<HTMLDetailsElement>("adv");
 const enterBtn = $<HTMLButtonElement>("enter");
 const errorEl = $("error");
-const hud = $("hud");
-const hudRoom = $("hud-room");
-const hudPing = $("hud-ping");
-const hudPlayers = $("hud-players");
-const hint = $("hint");
-const clickMsg = $("click");
+const hud = new Hud();
 const lostEl = $("lost");
 const lostMsg = $("lost-msg");
 
@@ -157,36 +153,24 @@ form.addEventListener("submit", async (e) => {
 
 function startGame(room: Room<GameState>, code: string) {
   loginEl.classList.add("hidden");
-  hud.classList.remove("hidden");
-  hint.classList.remove("hidden");
-  clickMsg.classList.remove("hidden");
-  hudRoom.textContent = `Sala ${code}`;
+  hud.show(code);
 
   game = new Game($("game") as HTMLCanvasElement, room, {
-    onPing: (ms) => (hudPing.textContent = `ping: ${ms} ms`),
-    onLock: (locked) => clickMsg.classList.toggle("hidden", locked),
-    onPlayers: (list) => {
-      hudPlayers.replaceChildren(
-        ...list.map((p) => {
-          const li = document.createElement("li");
-          const dot = document.createElement("span");
-          dot.className = "dot";
-          dot.style.background = `hsl(${p.hue} 70% 50%)`;
-          const txt = document.createElement("span");
-          txt.textContent = p.me ? `${p.name} (você)` : p.name;
-          li.append(dot, txt);
-          return li;
-        }),
-      );
-    },
+    onPing: (ms) => hud.setPing(ms),
+    onLock: (locked) => hud.setLocked(locked),
+    onRoster: (list) => hud.setRoster(list),
+    onVitals: (hp, shield) => hud.setVitals(hp, shield),
+    onHit: (amount) => hud.hit(amount),
+    onInventory: (inv) => hud.setInventory(inv),
+    onAlive: (alive) => hud.setAlive(alive),
+    onFrame: (me) => hud.frame(me),
+    onScoreboard: (show) => hud.showBoard(show),
   });
 
   room.onLeave((codeNum) => {
     game?.dispose();
     game = null;
-    hud.classList.add("hidden");
-    hint.classList.add("hidden");
-    clickMsg.classList.add("hidden");
+    hud.hide();
     lostMsg.textContent =
       codeNum === 1000 ? "Você saiu da sala." : `Você foi desconectado do servidor (código ${codeNum}).`;
     lostEl.classList.remove("hidden");

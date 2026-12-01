@@ -1,16 +1,24 @@
 import { Client, Room } from "colyseus";
 import {
   GameState,
+  INVENTORY_SLOTS,
+  InvState,
+  MAX_HEALTH,
   MAX_PLAYERS,
+  MAX_SHIELD,
   NAME_MAX,
   NAME_MIN,
   Player,
   PlayerInput,
+  RESPAWN_SECONDS,
+  SimState,
   TICK_DT,
   TICK_RATE,
+  applyDamage,
   applyInput,
+  findSpawn,
+  makeStartingInventory,
   sanitizeInput,
-  SimState,
 } from "@br/shared";
 
 interface JoinOptions {
@@ -26,7 +34,16 @@ const MAX_QUEUE = 10;
 interface Sim extends SimState {
   queue: PlayerInput[];
   lastSeq: number;
+  /** inventário é privado: vai só para o dono, por mensagem */
+  inv: InvState;
 }
+
+/**
+ * Ferramentas de teste (tecla K no cliente = levar dano). Provisório, até existir tiro de verdade.
+ * Desligue no servidor com TEST_TOOLS=0.
+ */
+const TEST_TOOLS = process.env.TEST_TOOLS !== "0";
+const TEST_DAMAGE = 25;
 
 function cleanName(raw: unknown): string {
   const s = typeof raw === "string" ? raw : "";
@@ -72,6 +89,29 @@ export class BattleRoom extends Room<GameState> {
       if (typeof t === "number") client.send("pong", t);
     });
 
+    // o cliente avisa quando já registrou os handlers; só então enviamos o inventário
+    // (mensagem enviada em onJoin pode chegar antes do handler existir e se perder)
+    this.onMessage("ready", (client) => {
+      const sim = this.sims.get(client.sessionId);
+      if (sim) client.send("inv", sim.inv);
+    });
+
+    this.onMessage("select", (client, slot) => {
+      const sim = this.sims.get(client.sessionId);
+      const p = this.state.players.get(client.sessionId);
+      if (!sim || !p || !p.alive) return;
+      if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot >= INVENTORY_SLOTS) return;
+      const item = sim.inv.slots[slot];
+      if (!item) return;
+      sim.inv.selected = slot;
+      p.weapon = item.id;
+      client.send("inv", sim.inv);
+    });
+
+    this.onMessage("testdmg", (client) => {
+      if (TEST_TOOLS) this.damage(client.sessionId, TEST_DAMAGE);
+    });
+
     console.log(`[room ${this.roomId}] criada (code=${String(options.code ?? "")})`);
   }
 
@@ -94,14 +134,20 @@ export class BattleRoom extends Room<GameState> {
     const hueRaw = typeof options.hue === "number" && Number.isFinite(options.hue) ? options.hue : Math.random() * 360;
     const hue = ((hueRaw % 360) + 360) % 360;
 
+    const spawn = findSpawn(Math.random);
+    const inv = makeStartingInventory();
     const p = new Player();
     p.name = name;
     p.hue = hue;
-    p.x = (Math.random() - 0.5) * 30;
-    p.z = (Math.random() - 0.5) * 30;
+    p.x = spawn.x;
+    p.z = spawn.z;
+    p.hp = MAX_HEALTH;
+    p.shield = MAX_SHIELD;
+    p.alive = true;
+    p.weapon = inv.slots[inv.selected]?.id ?? "";
     this.state.players.set(client.sessionId, p);
 
-    this.sims.set(client.sessionId, { x: p.x, y: 0, z: p.z, vy: 0, yaw: 0, queue: [], lastSeq: 0 });
+    this.sims.set(client.sessionId, { x: p.x, y: 0, z: p.z, vy: 0, yaw: 0, queue: [], lastSeq: 0, inv });
     console.log(`[room ${this.roomId}] + ${name} (${this.clients.length}/${this.maxClients})`);
   }
 
@@ -110,6 +156,42 @@ export class BattleRoom extends Room<GameState> {
     this.state.players.delete(client.sessionId);
     this.sims.delete(client.sessionId);
     console.log(`[room ${this.roomId}] - ${p?.name ?? client.sessionId}`);
+  }
+
+  /** Único caminho para tirar vida: o escudo absorve primeiro; vida 0 = eliminado. */
+  private damage(id: string, amount: number) {
+    const p = this.state.players.get(id);
+    if (!p || !p.alive) return;
+    const r = applyDamage(p.hp, p.shield, amount);
+    p.hp = r.hp;
+    p.shield = r.shield;
+    if (p.hp <= 0) {
+      p.alive = false;
+      this.clock.setTimeout(() => this.respawn(id), RESPAWN_SECONDS * 1000);
+    }
+  }
+
+  /** Respawn provisório (no jogo final, eliminado = fora da partida). */
+  private respawn(id: string) {
+    const p = this.state.players.get(id);
+    const sim = this.sims.get(id);
+    if (!p || !sim) return; // saiu enquanto estava eliminado
+    const spawn = findSpawn(Math.random);
+    sim.x = spawn.x;
+    sim.y = 0;
+    sim.z = spawn.z;
+    sim.vy = 0;
+    sim.queue.length = 0;
+    sim.inv = makeStartingInventory();
+    p.x = sim.x;
+    p.y = 0;
+    p.z = sim.z;
+    p.vy = 0;
+    p.hp = MAX_HEALTH;
+    p.shield = MAX_SHIELD;
+    p.weapon = sim.inv.slots[0]?.id ?? "";
+    p.alive = true;
+    this.clients.find((c) => c.sessionId === id)?.send("inv", sim.inv);
   }
 
   private monitorTick() {
@@ -135,6 +217,13 @@ export class BattleRoom extends Room<GameState> {
     for (const [id, sim] of this.sims) {
       const p = this.state.players.get(id);
       if (!p) continue;
+
+      // eliminado: descarta os inputs (mas confirma o seq para o cliente não acumular pendências)
+      if (!p.alive) {
+        while (sim.queue.length) sim.lastSeq = sim.queue.shift()!.seq;
+        p.lastSeq = sim.lastSeq;
+        continue;
+      }
 
       // 1 input por tick; se o cliente acumulou atraso, processa 2 para alcançar.
       const n = sim.queue.length > 3 ? 2 : sim.queue.length > 0 ? 1 : 0;

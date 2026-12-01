@@ -17,6 +17,11 @@ export class Player extends Schema {
   declare yaw: number;
   /** último seq de input processado pelo servidor (para reconciliação) */
   declare lastSeq: number;
+  declare hp: number;
+  declare shield: number;
+  declare alive: boolean;
+  /** id da arma na mão (o inventário completo é privado e vai só para o dono) */
+  declare weapon: string;
 
   constructor() {
     super();
@@ -28,6 +33,10 @@ export class Player extends Schema {
     this.vy = 0;
     this.yaw = 0;
     this.lastSeq = 0;
+    this.hp = 100;
+    this.shield = 100;
+    this.alive = true;
+    this.weapon = "";
   }
 }
 defineTypes(Player, {
@@ -39,6 +48,10 @@ defineTypes(Player, {
   vy: "float32",
   yaw: "float32",
   lastSeq: "uint32",
+  hp: "uint8",
+  shield: "uint8",
+  alive: "boolean",
+  weapon: "string",
 });
 
 export class GameState extends Schema {

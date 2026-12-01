@@ -1,4 +1,5 @@
-import { GRAVITY, JUMP_SPEED, MAP_HALF, SPRINT_SPEED, WALK_SPEED } from "./constants";
+import { GRAVITY, JUMP_SPEED, MAP_HALF, PLAYER_RADIUS, SPRINT_SPEED, WALK_SPEED } from "./constants";
+import { MAP, nearbyBoxes } from "./map";
 
 /** Estado físico mínimo de um jogador (posição dos pés). */
 export interface SimState {
@@ -46,10 +47,74 @@ export function sanitizeInput(raw: unknown): PlayerInput | null {
   };
 }
 
+/** Folga para "colar" no topo de uma caixa e para o chão ser reconhecido. */
+const EPS = 0.01;
+const STEP = 0.05;
+/** Quanto do círculo pode ficar para fora da borda de uma caixa e ainda contar como apoio. */
+const EDGE = 0.2;
+
+/**
+ * Empurra o jogador (círculo no plano XZ) para fora das caixas que o atingem.
+ * Só bloqueia caixas cujo topo está acima dos pés: quem está em cima de uma caixa passa por ela.
+ * Empurrar em vez de cancelar o movimento faz o jogador deslizar pelas paredes.
+ */
+function pushOut(s: SimState): void {
+  const R = PLAYER_RADIUS;
+  for (let iter = 0; iter < 3; iter++) {
+    let moved = false;
+    for (const i of nearbyBoxes(s.x, s.z)) {
+      const b = MAP.boxes[i];
+      if (s.y >= b.top - EPS) continue;
+      const cx = clamp(s.x, b.minX, b.maxX);
+      const cz = clamp(s.z, b.minZ, b.maxZ);
+      const dx = s.x - cx;
+      const dz = s.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= R * R) continue;
+      if (d2 > 1e-9) {
+        const k = (R - Math.sqrt(d2)) / Math.sqrt(d2);
+        s.x += dx * k;
+        s.z += dz * k;
+      } else {
+        // centro dentro da caixa: sai pelo lado mais próximo
+        const l = s.x - b.minX;
+        const r = b.maxX - s.x;
+        const u = s.z - b.minZ;
+        const d = b.maxZ - s.z;
+        const m = Math.min(l, r, u, d);
+        if (m === l) s.x = b.minX - R;
+        else if (m === r) s.x = b.maxX + R;
+        else if (m === u) s.z = b.minZ - R;
+        else s.z = b.maxZ + R;
+      }
+      moved = true;
+    }
+    if (!moved) break;
+  }
+}
+
+/** Altura do chão sob o jogador: 0, ou o topo da caixa mais alta em que ele pode estar apoiado. */
+function groundAt(s: SimState): number {
+  let g = 0;
+  for (const i of nearbyBoxes(s.x, s.z)) {
+    const b = MAP.boxes[i];
+    if (
+      b.top > g &&
+      b.top <= s.y + STEP &&
+      s.x >= b.minX - EDGE &&
+      s.x <= b.maxX + EDGE &&
+      s.z >= b.minZ - EDGE &&
+      s.z <= b.maxZ + EDGE
+    )
+      g = b.top;
+  }
+  return g;
+}
+
 /**
  * Aplica UM input ao estado por `dt` segundos.
  * Função pura e determinística: cliente (prediction) e servidor (autoridade)
- * usam exatamente esta função.
+ * usam exatamente esta função, inclusive a colisão com o mapa.
  */
 export function applyInput(s: SimState, input: PlayerInput, dt: number): void {
   s.yaw = input.yaw;
@@ -69,16 +134,18 @@ export function applyInput(s: SimState, input: PlayerInput, dt: number): void {
   }
 
   const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
-  s.x = clamp(s.x + mx * speed * dt, -MAP_HALF, MAP_HALF);
-  s.z = clamp(s.z + mz * speed * dt, -MAP_HALF, MAP_HALF);
+  const lim = MAP_HALF - PLAYER_RADIUS;
+  s.x = clamp(s.x + mx * speed * dt, -lim, lim);
+  s.z = clamp(s.z + mz * speed * dt, -lim, lim);
+  pushOut(s);
 
-  const onGround = s.y <= 0 && s.vy <= 0;
-  if (onGround && input.jump) s.vy = JUMP_SPEED;
+  const ground = groundAt(s);
+  if (s.y <= ground + 1e-4 && s.vy <= 0 && input.jump) s.vy = JUMP_SPEED;
 
   s.vy -= GRAVITY * dt;
   s.y += s.vy * dt;
-  if (s.y <= 0) {
-    s.y = 0;
+  if (s.y <= ground && s.vy <= 0) {
+    s.y = ground;
     s.vy = 0;
   }
 }
